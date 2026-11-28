@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מוקד עדכונים</title>
+<style>
+  :root {
+    --bg: #f4f6f5; --card: #fff; --text: #17201b; --muted: #637068; --line: #e2e7e4;
+    --green: #1fa855; --green-dark: #128041; --red: #d93a3a; --orange: #e08a1e; --blue: #2f6fdb;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1412; --card: #18201c; --text: #e8eee9; --muted: #93a199; --line: #2a3530; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--green-dark); color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  .pill { font-size: 13px; padding: 3px 10px; border-radius: 99px; background: rgba(255,255,255,.18); white-space: nowrap; }
+  .pill.ok::before { content: "● "; color: #7dffb0; }
+  .pill.bad::before { content: "● "; color: #ffb3b3; }
+  main { max-width: 880px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: var(--bg); color: var(--text); }
+  textarea { min-height: 70px; resize: vertical; }
+  .grid { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+  .full { grid-column: 1 / -1; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; background: var(--line); color: var(--text); }
+  button.primary { background: var(--green); color: #fff; font-weight: 600; }
+  button.danger { background: transparent; color: var(--red); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  @media (max-width: 560px) { .types { grid-template-columns: repeat(2, 1fr); } }
+  .types input { display: none; }
+  .types label { margin: 0; border: 2px solid var(--line); border-radius: 12px; padding: 10px 6px; text-align: center; color: var(--text); cursor: pointer; font-size: 14px; }
+  .types input:checked + label { border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); font-weight: 600; }
+  .inc { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .inc-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .inc-title { font-weight: 600; flex: 1; min-width: 160px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .st { font-size: 12px; padding: 2px 8px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+  .st.open { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); }
+  .st.in_progress { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }
+  .st.resolved { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
+  .inc .actions { margin-top: 10px; }
+  .inc .actions button { padding: 7px 12px; font-size: 14px; }
+  .qr { text-align: center; }
+  .qr img { width: 260px; max-width: 100%; background: #fff; padding: 8px; border-radius: 12px; }
+  pre.preview { white-space: pre-wrap; background: #dcf8c6; color: #111; padding: 12px; border-radius: 10px; font-family: inherit; margin: 10px 0 0; }
+  .empty { text-align: center; color: var(--muted); padding: 18px; }
+  .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 10px 18px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
+  .toast.show { opacity: 1; }
+  .check { display: flex; gap: 8px; align-items: center; margin: 6px 0; color: var(--text); font-size: 15px; }
+  .check input { width: auto; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .warn { background: color-mix(in srgb, var(--orange) 15%, transparent); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="brand">מוקד עדכונים</h1>
+  <span id="wa" class="pill">טוען…</span>
+</header>
+
+<main>
+  <section class="card qr" id="qrCard" hidden>
+    <h2>חיבור לוואטסאפ</h2>
+    <p class="muted">בטלפון של המספר שישלח את העדכונים: וואטסאפ ← ⋮ ← מכשירים מקושרים ← קישור מכשיר, וסורקים:</p>
+    <img id="qrImg" alt="קוד QR">
+  </section>
+
+  <div id="noGroup" class="warn" hidden>⚠️ עוד לא נבחרה קבוצה. העדכונים יישלחו רק אחרי שתבחרו קבוצה ב"הגדרות" למטה.</div>
+
+  <section class="card">
+    <h2>דיווח חדש לקבוצה</h2>
+    <form id="newForm" class="grid">
+      <div class="types full">
+        <input type="radio" name="type" id="t1" value="break_in"><label for="t1">🚨 פריצה</label>
+        <input type="radio" name="type" id="t2" value="outage" checked><label for="t2">⚠️ תקלה</label>
+        <input type="radio" name="type" id="t3" value="maintenance"><label for="t3">🛠️ תחזוקה</label>
+        <input type="radio" name="type" id="t4" value="notice"><label for="t4">📢 הודעה</label>
+      </div>
+      <div class="full"><label>כותרת *</label><input name="title" required placeholder="לדוגמה: נפילת שרת המיילים"></div>
+      <div><label>אזור / לקוח / מערכת</label><input name="location" placeholder="לדוגמה: סניף תל אביב"></div>
+      <div><label>חומרה</label>
+        <select name="severity">
+          <option value="low">נמוכה</option>
+          <option value="medium" selected>בינונית</option>
+          <option value="high">גבוהה</option>
+          <option value="critical">קריטית</option>
+        </select>
+      </div>
+      <div class="full"><label>פרטים</label><textarea name="details" placeholder="מה קרה, מה עושים, מתי צפוי פתרון"></textarea></div>
+      <div class="full row">
+        <button class="primary" type="submit">שליחה לקבוצה</button>
+        <label class="check"><input type="checkbox" name="silent"> לשמור בלי לשלוח הודעה</label>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>פתוחים כרגע <span id="activeCount" class="muted"></span></h2>
+    <div id="active"></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>נפתרו לאחרונה</summary>
+      <div id="resolved" style="margin-top:12px"></div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>סיכום יומי</h2>
+    <div class="row">
+      <button id="previewBtn">תצוגה מקדימה</button>
+      <button id="sendSummaryBtn">לשלוח עכשיו</button>
+    </div>
+    <pre class="preview" id="preview" hidden></pre>
+  </section>
+
+  <section class="card">
+    <h2>הגדרות</h2>
+    <label>קבוצות שמקבלות את העדכונים</label>
+    <div id="groups" class="muted">מתחברים לוואטסאפ…</div>
+    <div class="grid" style="margin-top:12px">
+      <div><label>שעת הסיכום היומי</label><input type="time" id="summaryTime"></div>
+      <div>
+        <label class="check"><input type="checkbox" id="summaryEnabled"> לשלוח סיכום יומי</label>
+        <label class="check"><input type="checkbox" id="sendEmpty"> לשלוח גם כשהכל תקין</label>
+        <label class="check"><input type="checkbox" id="commands"> לענות ל"סטטוס" ו"עזרה" בקבוצה</label>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="saveSettings">שמירה</button>
+      <button id="refreshGroups">רענון רשימת קבוצות</button>
+      <button id="testBtn">הודעת בדיקה</button>
+      <button class="danger" id="logoutBtn">ניתוק וואטסאפ</button>
+    </div>
+    <p class="muted" id="hookInfo"></p>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const STATUS = { open: 'פתוח', in_progress: 'בטיפול', resolved: 'נפתר' };
+const TYPE = { break_in: '🚨 פריצה', outage: '⚠️ תקלה', maintenance: '🛠️ תחזוקה', notice: '📢 הודעה' };
+const SEV = { low: 'נמוכה', medium: 'בינונית', high: 'גבוהה', critical: 'קריטית' };
+const WA = { starting: 'מתחבר…', qr: 'ממתין לסריקה', authenticated: 'מאמת…', ready: 'מחובר', disconnected: 'מנותק', error: 'שגיאה' };
+let state = null, groupsLoaded = false, fillSettings = true;
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 204) return null;
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'שגיאה');
+  return data;
+}
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2500); }
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = (iso) => new Date(iso).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+async function loadState() {
+  state = await api('GET', '/api/state');
+  $('#brand').textContent = state.brandName;
+  document.title = state.brandName;
+  const wa = state.whatsapp;
+  const pill = $('#wa');
+  pill.textContent = 'וואטסאפ: ' + (WA[wa.status] || wa.status) + (state.outbox ? ` · ${state.outbox} בתור` : '');
+  pill.className = 'pill ' + (wa.status === 'ready' ? 'ok' : 'bad');
+  $('#qrCard').hidden = wa.status !== 'qr';
+  if (wa.qr) $('#qrImg').src = wa.qr;
+  $('#noGroup').hidden = state.settings.groupIds.length > 0;
+  if (fillSettings) {
+    fillSettings = false;
+    $('#summaryTime').value = state.settings.dailySummaryTime;
+    $('#summaryEnabled').checked = state.settings.dailySummaryEnabled;
+    $('#sendEmpty').checked = state.settings.sendEmptySummary;
+    $('#commands').checked = state.settings.groupCommandsEnabled;
+  }
+  $('#hookInfo').textContent = state.hooksEnabled
+    ? 'חיבור אוטומטי פעיל: מערכות חיצוניות יכולות לדווח ל-POST /api/hooks/incidents (ראו README).'
+    : 'חיבור אוטומטי ממערכות חיצוניות כבוי (צריך להגדיר API_KEY).';
+  if (wa.status === 'ready' && !groupsLoaded) loadGroups();
+}
+
+async function loadGroups() {
+  const groups = await api('GET', '/api/groups');
+  groupsLoaded = groups.length > 0;
+  const sel = new Set(state.settings.groupIds);
+  $('#groups').innerHTML = groups.length
+    ? groups.map(g => `<label class="check"><input type="checkbox" value="${esc(g.id)}" ${sel.has(g.id) ? 'checked' : ''}> ${esc(g.name)} ${g.participants ? `<span class="muted">(${g.participants})</span>` : ''}</label>`).join('')
+    : 'לא נמצאו קבוצות. צרו קבוצה בוואטסאפ, צרפו אליה את המספר המחובר ולחצו "רענון".';
+}
+
+function incidentHtml(i) {
+  const last = i.updates.at(-1);
+  const actions = i.status === 'resolved'
+    ? `<button data-act="reopen" data-id="${i.id}">פתיחה מחדש</button>`
+    : `${i.status === 'open' ? `<button data-act="progress" data-id="${i.id}">🟠 בטיפול</button>` : ''}
+       <button data-act="resolve" data-id="${i.id}">✅ נפתר</button>
+       <button data-act="note" data-id="${i.id}">🔄 עדכון</button>`;
+  return `<div class="inc">
+    <div class="inc-head">
+      <span class="muted">#${i.id}</span>
+      <span class="inc-title">${TYPE[i.type] || ''} · ${esc(i.title)}</span>
+      <span class="st ${i.status}">${STATUS[i.status]}</span>
+    </div>
+    <div class="muted">${i.location ? '📍 ' + esc(i.location) + ' · ' : ''}${i.type !== 'notice' ? 'חומרה ' + SEV[i.severity] + ' · ' : ''}נפתח ${when(i.createdAt)}${i.source === 'api' ? ' · אוטומטי' : ''}</div>
+    ${i.details ? `<div style="margin-top:6px">${esc(i.details)}</div>` : ''}
+    ${last && last.text ? `<div class="muted" style="margin-top:6px">עדכון אחרון (${when(last.at)}): ${esc(last.text)}</div>` : ''}
+    <div class="actions row">${actions}<button class="danger" data-act="delete" data-id="${i.id}">מחיקה</button></div>
+  </div>`;
+}
+
+async function loadIncidents() {
+  const all = await api('GET', '/api/incidents');
+  const active = all.filter(i => i.status !== 'resolved');
+  const resolved = all.filter(i => i.status === 'resolved').slice(0, 30);
+  $('#activeCount').textContent = active.length ? `(${active.length})` : '';
+  $('#active').innerHTML = active.length ? active.map(incidentHtml).join('') : '<div class="empty">✅ אין פריצות או תקלות פתוחות</div>';
+  $('#resolved').innerHTML = resolved.length ? resolved.map(incidentHtml).join('') : '<div class="empty">אין עדיין</div>';
+}
+
+$('#newForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const btn = e.target.querySelector('button[type=submit]');
+  btn.disabled = true;
+  try {
+    await api('POST', '/api/incidents', {
+      type: f.get('type'), title: f.get('title'), location: f.get('location'),
+      severity: f.get('severity'), details: f.get('details'), notify: !f.get('silent'),
+    });
+    e.target.reset();
+    toast(f.get('silent') ? 'נשמר' : 'נשלח לקבוצה ✔');
+    loadIncidents(); loadState();
+  } catch (err) { toast(err.message); }
+  btn.disabled = false;
+});
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  try {
+    if (act === 'delete') {
+      if (!confirm('למחוק את האירוע? (לא נשלחת הודעה לקבוצה)')) return;
+      await api('DELETE', `/api/incidents/${id}`);
+    } else {
+      const status = { progress: 'in_progress', resolve: 'resolved', reopen: 'open', note: undefined }[act];
+      const ask = { progress: 'הערה לעדכון (לא חובה):', resolve: 'מה היה הפתרון? (לא חובה)', reopen: 'סיבת הפתיחה מחדש:', note: 'טקסט העדכון:' }[act];
+      const text = prompt(ask, '');
+      if (text === null) return;
+      await api('POST', `/api/incidents/${id}/updates`, { status, text });
+      toast('העדכון נשלח לקבוצה ✔');
+    }
+    loadIncidents(); loadState();
+  } catch (err) { toast(err.message); }
+});
+
+$('#previewBtn').onclick = async () => {
+  const { text } = await api('GET', '/api/summary/preview');
+  const p = $('#preview'); p.hidden = false; p.textContent = text || '(אין מה לדווח – הסיכום לא יישלח)';
+};
+$('#sendSummaryBtn').onclick = async () => {
+  if (!confirm('לשלוח את הסיכום לקבוצה עכשיו?')) return;
+  const r = await api('POST', '/api/summary/send');
+  toast(r.sent ? 'הסיכום נשלח ✔' : r.reason);
+};
+$('#saveSettings').onclick = async () => {
+  try {
+    const groupIds = [...document.querySelectorAll('#groups input:checked')].map(i => i.value);
+    await api('PUT', '/api/settings', {
+      ...(groupsLoaded ? { groupIds } : {}),
+      dailySummaryTime: $('#summaryTime').value,
+      dailySummaryEnabled: $('#summaryEnabled').checked,
+      sendEmptySummary: $('#sendEmpty').checked,
+      groupCommandsEnabled: $('#commands').checked,
+    });
+    toast('נשמר ✔'); fillSettings = true; loadState();
+  } catch (err) { toast(err.message); }
+};
+$('#refreshGroups').onclick = () => { groupsLoaded = false; loadGroups(); };
+$('#testBtn').onclick = async () => {
+  try {
+    const r = await api('POST', '/api/broadcast', { text: '✅ הודעת בדיקה – מערכת העדכונים מחוברת.' });
+    toast(r.groups ? `נשלח ל-${r.groups} קבוצות` : 'לא נבחרה קבוצה');
+  } catch (err) { toast(err.message); }
+};
+$('#logoutBtn').onclick = async () => {
+  if (!confirm('לנתק את מספר הוואטסאפ מהמערכת?')) return;
+  await api('POST', '/api/whatsapp/logout'); groupsLoaded = false; loadState();
+};
+
+loadState(); loadIncidents();
+setInterval(loadState, 4000);
+setInterval(loadIncidents, 15000);
+</script>
+</body>
+</html>
