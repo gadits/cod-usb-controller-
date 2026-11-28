@@ -23,6 +23,7 @@ class ConsoleTransport extends BaseTransport {
     this.sent.push({ chatId, text });
     console.log(`\n──── ✉️  אל ${chatId} ────\n${text}\n────────────────────────`);
   }
+  simulateJoin(chatId) { this.emit('join', { chatId }); }
   // לבדיקות: הדמיית הודעה נכנסת בקבוצה
   simulateIncoming(chatId, body) {
     this.emit('message', { chatId, body, reply: (t) => this.send(chatId, t) });
@@ -66,6 +67,7 @@ class WhatsAppWebTransport extends BaseTransport {
       this.setStatus('disconnected', { error: String(reason) });
       setTimeout(() => this.init(), 10_000);
     });
+    this.client.on('group_join', (n) => this.emit('join', { chatId: n.chatId || n.id?.remote }));
     this.client.on('message', (msg) => {
       if (!msg.from.endsWith('@g.us')) return; // רק הודעות בקבוצות
       this.emit('message', { chatId: msg.from, body: msg.body || '', reply: (t) => msg.reply(t) });

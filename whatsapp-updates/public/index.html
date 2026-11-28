@@ -59,6 +59,13 @@
   .check input { width: auto; }
   details summary { cursor: pointer; font-weight: 600; }
   .warn { background: color-mix(in srgb, var(--orange) 15%, transparent); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+  .mon { display: flex; gap: 10px; align-items: center; border-bottom: 1px solid var(--line); padding: 10px 0; flex-wrap: wrap; }
+  .mon:last-child { border-bottom: 0; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.up { background: var(--green); } .dot.down { background: var(--red); }
+  .mon-main { flex: 1; min-width: 180px; }
+  .mon button { padding: 6px 10px; font-size: 13px; }
+  .auto-line { padding: 10px 12px; border-radius: 10px; background: var(--bg); margin-bottom: 12px; }
 </style>
 </head>
 <body>
@@ -116,6 +123,28 @@
   </section>
 
   <section class="card">
+    <h2>🤖 אוטומציה</h2>
+    <div class="auto-line" id="emailInfo"></div>
+    <h3 style="font-size:15px;margin:4px 0 4px">ניטור אתרים ושרתים</h3>
+    <p class="muted" style="margin:0 0 8px">המערכת בודקת כל כתובת כל כמה שניות. כשמשהו נופל נפתחת תקלה ונשלחת הודעה לקבוצה, וכשהוא חוזר התקלה נסגרת לבד.</p>
+    <div id="monitors"></div>
+    <details style="margin-top:10px">
+      <summary>➕ הוספת בדיקה</summary>
+      <form id="monForm" class="grid" style="margin-top:12px">
+        <div><label>שם *</label><input name="name" required placeholder="לדוגמה: אתר החברה"></div>
+        <div><label>כתובת *</label><input name="target" required dir="ltr" placeholder="https://example.co.il  או  server.co.il:443"></div>
+        <div><label>אזור / לקוח</label><input name="location" placeholder="לדוגמה: כל הלקוחות"></div>
+        <div><label>כל כמה שניות לבדוק</label><input name="intervalSec" type="number" min="15" value="60"></div>
+        <div><label>טקסט שחייב להופיע בדף (לא חובה)</label><input name="keyword"></div>
+        <div><label>חומרה כשנופל</label>
+          <select name="severity"><option value="medium">בינונית</option><option value="high" selected>גבוהה</option><option value="critical">קריטית</option></select>
+        </div>
+        <div class="full"><button class="primary" type="submit">הוספה</button></div>
+      </form>
+    </details>
+  </section>
+
+  <section class="card">
     <h2>סיכום יומי</h2>
     <div class="row">
       <button id="previewBtn">תצוגה מקדימה</button>
@@ -134,7 +163,9 @@
         <label class="check"><input type="checkbox" id="summaryEnabled"> לשלוח סיכום יומי</label>
         <label class="check"><input type="checkbox" id="sendEmpty"> לשלוח גם כשהכל תקין</label>
         <label class="check"><input type="checkbox" id="commands"> לענות ל"סטטוס" ו"עזרה" בקבוצה</label>
+        <label class="check"><input type="checkbox" id="welcome"> הודעת ברוכים הבאים למצטרפים</label>
       </div>
+      <div><label>עדכון אוטומטי "עדיין בטיפול" אחרי (שעות, 0 = כבוי)</label><input type="number" id="followUp" min="0" max="48" step="0.5"></div>
     </div>
     <div class="row" style="margin-top:12px">
       <button class="primary" id="saveSettings">שמירה</button>
@@ -151,6 +182,7 @@
 const $ = (s) => document.querySelector(s);
 const STATUS = { open: 'פתוח', in_progress: 'בטיפול', resolved: 'נפתר' };
 const TYPE = { break_in: '🚨 פריצה', outage: '⚠️ תקלה', maintenance: '🛠️ תחזוקה', notice: '📢 הודעה' };
+const SRC = { api: '🤖 אוטומטי', monitor: '🤖 ניטור', email: '🤖 ממייל' };
 const SEV = { low: 'נמוכה', medium: 'בינונית', high: 'גבוהה', critical: 'קריטית' };
 const WA = { starting: 'מתחבר…', qr: 'ממתין לסריקה', authenticated: 'מאמת…', ready: 'מחובר', disconnected: 'מנותק', error: 'שגיאה' };
 let state = null, groupsLoaded = false, fillSettings = true;
@@ -183,7 +215,13 @@ async function loadState() {
     $('#summaryEnabled').checked = state.settings.dailySummaryEnabled;
     $('#sendEmpty').checked = state.settings.sendEmptySummary;
     $('#commands').checked = state.settings.groupCommandsEnabled;
+    $('#welcome').checked = state.settings.welcomeEnabled;
+    $('#followUp').value = state.settings.followUpHours;
   }
+  const em = state.email;
+  $('#emailInfo').innerHTML = em.enabled
+    ? `📧 תיבת מייל: <b dir="ltr">${esc(em.mailbox)}</b> · ${em.lastError ? '<span style="color:var(--red)">שגיאה: ' + esc(em.lastError) + '</span>' : em.lastPoll ? '✅ נבדק ' + when(em.lastPoll) : 'מתחבר…'} · ${em.processed} מיילים טופלו`
+    : '📧 קליטת התראות ממייל כבויה (צריך להגדיר IMAP_HOST / IMAP_USER / IMAP_PASSWORD, ראו README).';
   $('#hookInfo').textContent = state.hooksEnabled
     ? 'חיבור אוטומטי פעיל: מערכות חיצוניות יכולות לדווח ל-POST /api/hooks/incidents (ראו README).'
     : 'חיבור אוטומטי ממערכות חיצוניות כבוי (צריך להגדיר API_KEY).';
@@ -212,7 +250,7 @@ function incidentHtml(i) {
       <span class="inc-title">${TYPE[i.type] || ''} · ${esc(i.title)}</span>
       <span class="st ${i.status}">${STATUS[i.status]}</span>
     </div>
-    <div class="muted">${i.location ? '📍 ' + esc(i.location) + ' · ' : ''}${i.type !== 'notice' ? 'חומרה ' + SEV[i.severity] + ' · ' : ''}נפתח ${when(i.createdAt)}${i.source === 'api' ? ' · אוטומטי' : ''}</div>
+    <div class="muted">${i.location ? '📍 ' + esc(i.location) + ' · ' : ''}${i.type !== 'notice' ? 'חומרה ' + SEV[i.severity] + ' · ' : ''}נפתח ${when(i.createdAt)}${SRC[i.source] ? ' · ' + SRC[i.source] : ''}</div>
     ${i.details ? `<div style="margin-top:6px">${esc(i.details)}</div>` : ''}
     ${last && last.text ? `<div class="muted" style="margin-top:6px">עדכון אחרון (${when(last.at)}): ${esc(last.text)}</div>` : ''}
     <div class="actions row">${actions}<button class="danger" data-act="delete" data-id="${i.id}">מחיקה</button></div>
@@ -283,6 +321,8 @@ $('#saveSettings').onclick = async () => {
       dailySummaryEnabled: $('#summaryEnabled').checked,
       sendEmptySummary: $('#sendEmpty').checked,
       groupCommandsEnabled: $('#commands').checked,
+      welcomeEnabled: $('#welcome').checked,
+      followUpHours: Number($('#followUp').value || 0),
     });
     toast('נשמר ✔'); fillSettings = true; loadState();
   } catch (err) { toast(err.message); }
@@ -299,7 +339,41 @@ $('#logoutBtn').onclick = async () => {
   await api('POST', '/api/whatsapp/logout'); groupsLoaded = false; loadState();
 };
 
-loadState(); loadIncidents();
+
+async function loadMonitors() {
+  const list = await api('GET', '/api/monitors');
+  $('#monitors').innerHTML = list.length ? list.map(m => {
+    const st = m.state;
+    const label = !m.enabled ? 'מושהה' : st.status === 'up' ? `תקין${st.latencyMs != null ? ' · ' + st.latencyMs + 'ms' : ''}` : st.status === 'down' ? 'נפל: ' + esc(st.lastError || '') : st.fails ? `נכשל ${st.fails}/${m.failThreshold}: ${esc(st.lastError || '')}` : 'ממתין לבדיקה';
+    return `<div class="mon">
+      <span class="dot ${m.enabled ? st.status : ''}"></span>
+      <div class="mon-main"><b>${esc(m.name)}</b> <span class="muted" dir="ltr">${esc(m.target)}</span>
+        <div class="muted">${label}${st.lastCheck ? ' · נבדק ' + when(st.lastCheck) : ''} · כל ${m.intervalSec} שנ'</div></div>
+      <button data-mon="check" data-id="${m.id}">בדיקה עכשיו</button>
+      <button data-mon="toggle" data-id="${m.id}" data-en="${m.enabled}">${m.enabled ? 'השהיה' : 'הפעלה'}</button>
+      <button class="danger" data-mon="delete" data-id="${m.id}">מחיקה</button>
+    </div>`;
+  }).join('') : '<div class="empty">עוד אין בדיקות. הוסיפו את האתרים והשרתים שהלקוחות תלויים בהם.</div>';
+}
+$('#monForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  try { await api('POST', '/api/monitors', f); e.target.reset(); toast('נוסף ✔ – בודק עכשיו'); setTimeout(loadMonitors, 1500); loadMonitors(); }
+  catch (err) { toast(err.message); }
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-mon]');
+  if (!b) return;
+  const id = b.dataset.id;
+  try {
+    if (b.dataset.mon === 'delete') { if (!confirm('למחוק את הבדיקה?')) return; await api('DELETE', `/api/monitors/${id}`); }
+    if (b.dataset.mon === 'toggle') await api('PUT', `/api/monitors/${id}`, { enabled: b.dataset.en !== 'true' });
+    if (b.dataset.mon === 'check') { b.disabled = true; await api('POST', `/api/monitors/${id}/check`); }
+    loadMonitors(); loadIncidents();
+  } catch (err) { toast(err.message); }
+});
+loadState(); loadIncidents(); loadMonitors();
+setInterval(loadMonitors, 10000);
 setInterval(loadState, 4000);
 setInterval(loadIncidents, 15000);
 </script>

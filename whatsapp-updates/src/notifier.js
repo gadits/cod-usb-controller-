@@ -10,6 +10,8 @@ class Notifier {
     this.lastError = null;
     transport.on('status', (s) => { if (s === 'ready') this.flush(); });
     transport.on('message', (m) => this.onGroupMessage(m).catch(e => console.error('[commands]', e)));
+    transport.on('join', (j) => this.onGroupJoin(j));
+    this.lastWelcome = new Map();
   }
 
   // ---- שליחה ----
@@ -55,13 +57,14 @@ class Notifier {
   }
 
   updateIncident(id, input, { notify = true } = {}) {
+    if (notify === false) return this.store.addUpdate(id, input).incident;
     const { incident, update } = this.store.addUpdate(id, input);
     if (notify) this.broadcast(this.format.incidentUpdate(incident, update));
     return incident;
   }
 
-  // מקור אוטומטי (מערכת התראות/ניטור): פותח אירוע חדש או מעדכן אירוע פתוח לפי externalId
-  upsertFromHook(body) {
+  // מקור אוטומטי (webhook / ניטור / מייל): פותח אירוע חדש או מעדכן אירוע פתוח לפי externalId
+  upsertFromHook(body, source = 'api') {
     const notify = body.notify !== false;
     if (body.externalId) {
       const existing = this.store.findActiveByExternalId(body.externalId);
@@ -70,7 +73,7 @@ class Notifier {
       }
       if (body.status === 'resolved') return { action: 'ignored', reason: 'אין אירוע פתוח עם המזהה הזה' };
     }
-    return { action: 'created', incident: this.createIncident(body, { source: 'api', notify }) };
+    return { action: 'created', incident: this.createIncident(body, { source, notify }) };
   }
 
   // ---- סיכום יומי ----
@@ -96,6 +99,7 @@ class Notifier {
         const r = this.sendSummary();
         console.log(`[scheduler] סיכום יומי ${today}:`, r.sent ? 'נשלח' : r.reason);
       }
+      this.followUps();
     };
     // בהפעלה ראשונה אחרי שעת הסיכום – לא שולחים סיכום "באיחור" של היום
     if (!this.store.settings.lastSummaryDate) {
@@ -108,6 +112,35 @@ class Notifier {
     tick();
   }
   stopScheduler() { clearInterval(this.timer); }
+
+  // ---- מעקב אוטומטי: "עדיין בטיפול" לאירועים ארוכים (לא בלילה) ----
+  followUps(now = new Date()) {
+    const hours = this.store.settings.followUpHours;
+    if (!hours) return 0;
+    const hour = Number(this.format.parts(now).hour);
+    if (hour >= 22 || hour < 7) return 0;
+    let sent = 0;
+    for (const inc of this.store.list({ status: 'active' })) {
+      if (inc.type === 'notice' || inc.type === 'maintenance') continue;
+      const lastActivity = inc.updates.length ? inc.updates.at(-1).at : inc.createdAt;
+      if (now - new Date(lastActivity) < hours * 3600_000) continue;
+      this.updateIncident(inc.id, { text: 'עדיין בטיפול. נעדכן כאן ברגע שייפתר.', auto: true });
+      sent++;
+    }
+    return sent;
+  }
+
+  // ---- הודעת ברוכים הבאים למצטרפים חדשים (לכל היותר פעם ב-10 דקות לקבוצה) ----
+  onGroupJoin({ chatId }) {
+    const s = this.store.settings;
+    if (!s.welcomeEnabled || !s.groupIds.includes(chatId)) return;
+    const last = this.lastWelcome.get(chatId) || 0;
+    if (Date.now() - last < 10 * 60_000) return;
+    this.lastWelcome.set(chatId, Date.now());
+    const text = `👋 ברוכים הבאים!\n\n${this.format.helpReply()}\n\n${this.format.statusReply(this.store.list())}`;
+    this.store.enqueue({ chatId, text, queuedAt: new Date().toISOString() });
+    this.flush();
+  }
 
   // ---- פקודות בקבוצה ----
   async onGroupMessage({ chatId, body, reply }) {

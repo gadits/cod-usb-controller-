@@ -6,6 +6,8 @@ const { createFormatter } = require('./messages');
 const { createTransport } = require('./whatsapp');
 const { Notifier } = require('./notifier');
 const { createServer } = require('./server');
+const { Monitors } = require('./monitors');
+const { EmailIngest } = require('./email');
 
 if (!config.adminPassword) {
   config.adminPassword = crypto.randomBytes(6).toString('hex');
@@ -16,10 +18,15 @@ const store = new Store(config.dataDir, config.defaults);
 const format = createFormatter(config);
 const transport = createTransport(config);
 const notifier = new Notifier({ store, transport, format, config });
-const app = createServer({ notifier, store, transport, config });
+const monitors = new Monitors({ dataDir: config.dataDir, notifier });
+const email = new EmailIngest({ config, dataDir: config.dataDir, notifier });
+const app = createServer({ notifier, store, transport, config, monitors, email });
 
 transport.start();
 notifier.startScheduler();
+monitors.start();
+email.start();
+console.log(`[auto] ניטור: ${monitors.list().length} בדיקות · מייל: ${email.status.enabled ? config.email.user : 'כבוי'}`);
 const server = app.listen(config.port, () => {
   console.log(`[server] פאנל ניהול: http://localhost:${config.port}  (משתמש: ${config.adminUser})`);
   console.log(`[server] מצב וואטסאפ: ${config.whatsappMode}`);
@@ -27,6 +34,8 @@ const server = app.listen(config.port, () => {
 
 const shutdown = async () => {
   notifier.stopScheduler();
+  monitors.stop();
+  email.stop();
   server.close();
   await transport.stop();
   process.exit(0);

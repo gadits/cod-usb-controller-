@@ -8,7 +8,7 @@ const safeEqual = (a, b) => {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
 
-function createServer({ notifier, store, transport, config }) {
+function createServer({ notifier, store, transport, config, monitors, email }) {
   const app = express();
   app.use(express.json({ limit: '100kb' }));
 
@@ -41,7 +41,20 @@ function createServer({ notifier, store, transport, config }) {
     lastError: notifier.lastError,
     brandName: config.brandName,
     hooksEnabled: Boolean(config.apiKey),
+    email: email ? email.info() : { enabled: false },
   }));
+
+  // ---- ניטור אוטומטי ----
+  app.get('/api/monitors', (req, res) => res.json(monitors.list()));
+  app.post('/api/monitors', (req, res) => res.status(201).json(monitors.add(req.body || {})));
+  app.put('/api/monitors/:id', (req, res) => res.json(monitors.update(req.params.id, req.body || {})));
+  app.post('/api/monitors/:id/check', async (req, res) => {
+    const m = monitors.get(req.params.id);
+    if (!m) return res.status(404).json({ error: 'המוניטור לא נמצא' });
+    await monitors.runCheck(m);
+    res.json(m);
+  });
+  app.delete('/api/monitors/:id', (req, res) => { monitors.remove(req.params.id); res.status(204).end(); });
 
   app.get('/api/groups', async (req, res) => res.json(await transport.listGroups()));
   app.put('/api/settings', (req, res) => res.json(store.updateSettings(req.body || {})));

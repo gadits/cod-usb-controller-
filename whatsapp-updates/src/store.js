@@ -34,7 +34,10 @@ class Store {
     const s = this.settingsFile.data;
     if (Array.isArray(patch.groupIds)) s.groupIds = patch.groupIds.map(String);
     if (typeof patch.dailySummaryTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(patch.dailySummaryTime)) s.dailySummaryTime = patch.dailySummaryTime;
-    for (const k of ['dailySummaryEnabled', 'sendEmptySummary', 'groupCommandsEnabled']) {
+    if (patch.followUpHours !== undefined && Number.isFinite(Number(patch.followUpHours)) && Number(patch.followUpHours) >= 0 && Number(patch.followUpHours) <= 48) {
+      s.followUpHours = Number(patch.followUpHours);
+    }
+    for (const k of ['dailySummaryEnabled', 'sendEmptySummary', 'groupCommandsEnabled', 'welcomeEnabled']) {
       if (typeof patch[k] === 'boolean') s[k] = patch[k];
     }
     if (patch.lastSummaryDate !== undefined) s.lastSummaryDate = patch.lastSummaryDate;
@@ -77,7 +80,7 @@ class Store {
     return incident;
   }
 
-  addUpdate(id, { status, text }) {
+  addUpdate(id, { status, text, auto = false }) {
     const inc = this.get(id);
     if (!inc) throw new NotFoundError('האירוע לא נמצא');
     const newStatus = STATUSES.includes(status) ? status : inc.status;
@@ -89,7 +92,7 @@ class Store {
     inc.updatedAt = now;
     if (newStatus === 'resolved' && prevStatus !== 'resolved') inc.resolvedAt = now;
     if (newStatus !== 'resolved') inc.resolvedAt = null;
-    const update = { at: now, prevStatus, status: newStatus, text: note };
+    const update = { at: now, prevStatus, status: newStatus, text: note, ...(auto ? { auto: true } : {}) };
     inc.updates.push(update);
     this.incidentsFile.save();
     return { incident: inc, update };
@@ -112,4 +115,4 @@ class Store {
 class ValidationError extends Error { constructor(m) { super(m); this.status = 400; } }
 class NotFoundError extends Error { constructor(m) { super(m); this.status = 404; } }
 
-module.exports = { Store, TYPES, SEVERITIES, STATUSES, ValidationError, NotFoundError };
+module.exports = { JsonFile, Store, TYPES, SEVERITIES, STATUSES, ValidationError, NotFoundError };
